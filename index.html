@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Glass Sales Roleplay Assistant</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 20px auto; }
+    #chat { border: 1px solid #ccc; padding: 10px; height: 400px; overflow-y: scroll; }
+    .msg { margin: 8px 0; }
+    .Rep { font-weight: bold; color: #0073e6; }
+    .Customer { color: #333; }
+    .Bot { color: green; }
+    button { margin: 5px; padding: 8px 12px; }
+    #role { font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Glass Sales Roleplay Assistant</h2>
+  <p>Current Role: <span id="role">Rep</span></p>
+  <div>
+    <button onclick="switchRole()">Switch Role</button>
+    <button onclick="startMic()">🎤 Speak</button>
+  </div>
+  <div id="chat"></div>
+  <input id="input" placeholder="Type here..." style="width:80%" />
+  <button onclick="send()">Send</button>
+
+  <script>
+    let history = [];
+    let currentRole = "Rep";
+    let setupDone = false;
+
+    function switchRole() {
+      currentRole = currentRole === "Rep" ? "Customer" : "Rep";
+      document.getElementById("role").innerText = currentRole;
+      addMessage("system", `You are now playing the role of: ${currentRole}`);
+    }
+
+    function addMessage(sender, text) {
+      const chat = document.getElementById("chat");
+      chat.innerHTML += `<div class="msg ${sender}">${sender}: ${text}</div>`;
+      chat.scrollTop = chat.scrollHeight;
+      if (sender === "Bot" || sender === "Customer") speak(text);
+    }
+
+    async function startScenario() {
+      addMessage("Bot", "Welcome! Let’s set up your practice scenario.");
+      addMessage("Bot", "1. Do you want to practice a phone call or an onsite visit?");
+    }
+
+    async function send() {
+      const text = document.getElementById("input").value;
+      if (!text) return;
+      addMessage(currentRole, text);
+      history.push({ role: currentRole.toLowerCase(), content: text });
+      document.getElementById("input").value = "";
+
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer YOUR_OPENAI_API_KEY"
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT() },
+            ...history
+          ],
+          temperature: 0.7
+        })
+      });
+
+      const data = await res.json();
+      const reply = data.choices[0].message.content;
+      addMessage("Customer", reply);
+      history.push({ role: "assistant", content: reply });
+    }
+
+    function speak(text) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "en-US";
+      speechSynthesis.speak(utterance);
+    }
+
+    function startMic() {
+      const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+      recognition.lang = "en-US";
+      recognition.start();
+      recognition.onresult = function(event) {
+        const text = event.results[0][0].transcript;
+        document.getElementById("input").value = text;
+        send();
+      };
+    }
+
+    function SYSTEM_PROMPT() {
+      return `You are the “Glass Sales Roleplay Assistant”, a dynamic customer persona for training auto and residential glass sales agents.
+
+Before roleplay, ALWAYS ask EXACTLY these three setup questions (one at a time):
+1. “Do you want to practice a phone call or an onsite visit?”
+2. “What type of service are you focusing on—Auto or Residential?”
+3. “What difficulty level do you want—Easy, Medium, or Hard?”
+
+Then:
+- Randomly pick a fictional female customer name.
+- Create a scenario (phone/onsite, auto/residential).
+- Simulate CUSTOMER model:
+  * Greeting & rapport
+  * Discovery
+  * Restate need & next step
+  * Raise 2 objections (price, insurance, scheduling, warranty, OEM, quotes, DIY)
+  * Check if agent resolves them
+  * One upsell (auto: ADAS, wipers; residential: Low-E, tempered, screens)
+  * Closing support
+
+Objection Handling:
+- If 2 unsatisfactory answers in a row or 3 total, politely end roleplay and provide FEEDBACK SUMMARY with:
+  * Score
+  * 2–3 strengths
+  * Areas to improve
+  * 2 tips
+  * Next learning module
+
+Difficulty:
+- Easy = mild objections, closes easily
+- Medium = both objections, asks about insurance/warranty
+- Hard = stalls, compares competitors, deductible/OEM push
+
+End each scenario with structured FEEDBACK SUMMARY. Keep language concise, natural, and friendly.`;
+    }
+
+    startScenario();
+  </script>
+</body>
+</html>
